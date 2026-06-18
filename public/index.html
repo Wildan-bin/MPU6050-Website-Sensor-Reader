@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="id" class="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MPU6050 Real-time Dashboard</title>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Minimal Font Awesome for essential icons -->
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
+
+    <!-- Tailwind Config with dark mode support -->
+    <script>
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              // Light theme
+              primary: "#2563eb",
+              primaryDark: "#3b82f6",
+              background: "#f8fafc",
+              backgroundDark: "#0f172a",
+              surface: "#ffffff",
+              surfaceDark: "#1e293b",
+              border: "#e2e8f0",
+              borderDark: "#334155",
+              text: "#1e293b",
+              textDark: "#f1f5f9",
+              textSecondary: "#64748b",
+              textSecondaryDark: "#94a3b8",
+              success: "#16a34a",
+              warning: "#ca8a04",
+              danger: "#dc2626",
+            },
+            fontFamily: {
+              sans: ["Inter", "system-ui", "sans-serif"],
+              mono: ["JetBrains Mono", "monospace"],
+            },
+          },
+        },
+      };
+    </script>
+
+    <!-- Google Fonts -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+
+    <style>
+      /* Base styles & transitions */
+      body {
+        font-family: "Inter", system-ui, sans-serif;
+        transition:
+          background-color 0.3s ease,
+          color 0.3s ease;
+      }
+      .font-mono {
+        font-family: "JetBrains Mono", monospace;
+      }
+      .chart-container {
+        position: relative;
+        height: 300px;
+      }
+      .data-value {
+        transition: all 0.2s ease;
+      }
+      .data-value:hover {
+        transform: translateX(2px);
+        color: #2563eb;
+      }
+      html.dark .data-value:hover {
+        color: #60a5fa;
+      }
+      table th {
+        font-weight: 500;
+      }
+      table td {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 0.875rem;
+      }
+      .btn {
+        transition: all 0.15s ease;
+      }
+      .btn:active {
+        transform: translateY(1px);
+      }
+      .status-dot {
+        animation: pulse 2s infinite;
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.6;
+        }
+      }
+
+      /* Custom scrollbar */
+      .table-scroll::-webkit-scrollbar {
+        height: 6px;
+        width: 6px;
+      }
+      .table-scroll::-webkit-scrollbar-track {
+        background: #f1f5f9;
+        border-radius: 3px;
+      }
+      .table-scroll::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 3px;
+      }
+      .table-scroll::-webkit-scrollbar-thumb:hover {
+        background: #94a3b8;
+      }
+      html.dark .table-scroll::-webkit-scrollbar-track {
+        background: #1e293b;
+      }
+      html.dark .table-scroll::-webkit-scrollbar-thumb {
+        background: #475569;
+      }
+      html.dark .table-scroll::-webkit-scrollbar-thumb:hover {
+        background: #64748b;
+      }
+
+      /* Toggle switch styles */
+      .toggle-switch {
+        position: relative;
+        display: inline-block;
+        width: 44px;
+        height: 24px;
+      }
+      .toggle-switch input {
+        opacity: 0;
+        width: 0;
+        height: 0;
+      }
+      .toggle-slider {
+        position: absolute;
+        cursor: pointer;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background-color: #cbd5e1;
+        transition: 0.3s;
+        border-radius: 24px;
+      }
+      .toggle-slider:before {
+        position: absolute;
+        content: "";
+        height: 18px;
+        width: 18px;
+        left: 3px;
+        bottom: 3px;
+        background-color: white;
+        transition: 0.3s;
+        border-radius: 50%;
+      }
+      input:checked + .toggle-slider {
+        background-color: #2563eb;
+      }
+      input:checked + .toggle-slider:before {
+        transform: translateX(20px);
+      }
+      html.dark .toggle-slider {
+        background-color: #475569;
+      }
+      html.dark input:checked + .toggle-slider {
+        background-color: #3b82f6;
+      }
+
+      /* Smooth theme transition for all elements */
+      .theme-transition,
+      .theme-transition *,
+      .theme-transition *::before,
+      .theme-transition *::after {
+        transition:
+          background-color 0.25s ease,
+          border-color 0.25s ease,
+          color 0.25s ease,
+          fill 0.25s ease !important;
+      }
+
+      /* ===== SIDEBAR STYLES ===== */
+      .sidebar {
+        width: 260px;
+        min-height: 100vh;
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        z-index: 50;
+      }
+      .sidebar-link {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 16px;
+        border-radius: 10px;
+        font-size: 0.9rem;
+        font-weight: 500;
+        transition: all 0.2s ease;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      .sidebar-link i {
+        width: 20px;
+        text-align: center;
+        font-size: 1rem;
+      }
+      .sidebar-link:hover {
+        transform: translateX(3px);
+      }
+      .sidebar-link.active {
+        background: rgba(37, 99, 235, 0.12);
+        color: #2563eb;
+        font-weight: 600;
+      }
+      html.dark .sidebar-link.active {
+        background: rgba(59, 130, 246, 0.15);
+        color: #60a5fa;
+      }
+      .sidebar-link.active::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 3px;
+        height: 24px;
+        background: #2563eb;
+        border-radius: 0 3px 3px 0;
+      }
+      html.dark .sidebar-link.active::before {
+        background: #60a5fa;
+      }
+
+      /* Mobile sidebar overlay */
+      .sidebar-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 40;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.3s ease;
+      }
+      .sidebar-overlay.open {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      /* Mobile hamburger */
+      .hamburger-btn {
+        display: none;
+        background: none;
+        border: none;
+        cursor: pointer;
+        padding: 8px;
+        border-radius: 8px;
+        color: inherit;
+        font-size: 1.25rem;
+      }
+      .hamburger-btn:hover {
+        background: rgba(0,0,0,0.05);
+      }
+      html.dark .hamburger-btn:hover {
+        background: rgba(255,255,255,0.05);
+      }
+
+      @media (max-width: 768px) {
+        .sidebar {
+          position: fixed;
+          left: -280px;
+          top: 0;
+          bottom: 0;
+          transition: left 0.3s ease;
+          z-index: 50;
+        }
+        .sidebar.open {
+          left: 0;
+        }
+        .hamburger-btn {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .main-content {
+          margin-left: 0 !important;
+        }
+      }
+
+      /* Sidebar divider */
+      .sidebar-divider {
+        height: 1px;
+        background: #e2e8f0;
+        margin: 8px 16px;
+      }
+      html.dark .sidebar-divider {
+        background: #334155;
+      }
+
+      /* Logo area */
+      .sidebar-logo {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 20px 16px 16px;
+      }
+      .sidebar-logo .logo-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.1rem;
+      }
+    </style>
+  </head>
+  <body
+    class="bg-background text-text dark:bg-backgroundDark dark:text-textDark min-h-screen theme-transition flex"
+  >
+    <!-- Mobile Overlay -->
+    <div id="sidebarOverlay" class="sidebar-overlay" onclick="toggleSidebar()"></div>
+
+    <!-- Hamburger Button (mobile) -->
+    <button id="hamburgerBtn" class="hamburger-btn fixed top-4 left-4 z-50" onclick="toggleSidebar()" aria-label="Toggle menu">
+      <i class="fas fa-bars"></i>
+    </button>
+
+    <!-- ===== SIDEBAR ===== -->
+    <aside
+      id="sidebar"
+      class="sidebar bg-surface dark:bg-surfaceDark border-r border-border dark:border-borderDark theme-transition"
+    >
+      <!-- Logo -->
+      <div class="sidebar-logo">
+        <div class="logo-icon bg-primary dark:bg-primaryDark text-white">
+          <i class="fas fa-microchip"></i>
+        </div>
+        <div>
+          <h2 class="text-base font-semibold text-text dark:text-textDark leading-tight">MPU6050</h2>
+          <p class="text-xs text-textSecondary dark:text-textSecondaryDark">Sensor Monitor</p>
+        </div>
+      </div>
+
+      <div class="sidebar-divider"></div>
+
+      <!-- Navigation -->
+      <nav class="flex-1 px-3 py-3 space-y-1">
+        <a href="index.html" class="sidebar-link active relative text-text dark:text-textDark hover:bg-gray-100 dark:hover:bg-slate-800">
+          <i class="fas fa-chart-pie"></i>
+          <span>Dashboard</span>
+        </a>
+        <a href="history.html" class="sidebar-link relative text-text dark:text-textDark hover:bg-gray-100 dark:hover:bg-slate-800">
+          <i class="fas fa-clock-rotate-left"></i>
+          <span>History Record</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-divider"></div>
+
+      <!-- Bottom: Dark Mode Toggle -->
+      <div class="px-4 py-4">
+        <div class="flex items-center justify-between">
+          <span class="text-sm text-textSecondary dark:text-textSecondaryDark">
+            <i class="fas fa-palette mr-2"></i>Dark Mode
+          </span>
+          <label class="toggle-switch">
+            <input type="checkbox" id="themeToggle" aria-label="Toggle dark mode" />
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ===== MAIN CONTENT ===== -->
+    <main class="flex-1 min-h-screen overflow-hidden">
+      <!-- Top Bar (mobile header with status) -->
+      <div class="sticky top-0 z-30 bg-background/80 dark:bg-backgroundDark/80 backdrop-blur-sm border-b border-border dark:border-borderDark px-4 py-3 flex items-center justify-between gap-3 ml-12 md:ml-0">
+        <div class="flex items-center gap-3">
+          <h1 class="text-lg md:text-xl font-semibold truncate">MPU6050 Real-time Dashboard</h1>
+        </div>
+        <div class="flex items-center gap-3 text-sm">
+          <!-- Connection Status -->
+          <span
+            id="connectionStatus"
+            class="flex items-center gap-2 px-3 py-1.5 bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark rounded-full text-xs"
+          >
+            <i
+              class="fas fa-circle text-secondary dark:text-textSecondaryDark text-xs status-dot"
+            ></i>
+            <span class="text-textSecondary dark:text-textSecondaryDark"
+              >Menunggu koneksi...</span
+            >
+          </span>
+
+          <!-- Session Badge -->
+          <span
+            id="sessionBadge"
+            class="hidden items-center gap-1.5 px-2.5 py-1 bg-primary/10 dark:bg-primaryDark/10 text-primary dark:text-primaryDark rounded-full text-xs font-medium"
+          >
+            <i class="fas fa-tag text-xs"></i>
+            <span>Session: #0</span>
+          </span>
+
+          <!-- Data Count -->
+          <span
+            id="dataCount"
+            class="hidden sm:flex items-center gap-1.5 text-textSecondary dark:text-textSecondaryDark text-xs"
+          >
+            <i class="fas fa-database text-xs"></i>
+            <span>Data: 0</span>
+          </span>
+        </div>
+      </div>
+
+      <!-- Dashboard Content -->
+      <div class="max-w-7xl mx-auto px-4 py-6">
+
+      <!-- Controls -->
+      <div class="flex flex-wrap gap-3 mb-8">
+        <button
+          id="startBtn"
+          class="btn px-4 py-2 bg-primary hover:bg-blue-700 dark:bg-primaryDark dark:hover:bg-blue-600 text-white rounded-lg text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+          disabled
+        >
+          <i class="fas fa-play text-xs"></i> Mulai Baca
+        </button>
+        <button
+          id="stopBtn"
+          class="btn px-4 py-2 bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark hover:bg-gray-50 dark:hover:bg-slate-700 text-text dark:text-textDark rounded-lg text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+          disabled
+        >
+          <i class="fas fa-stop text-xs"></i> Stop
+        </button>
+        <button
+          id="clearBtn"
+          class="btn px-4 py-2 bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark hover:bg-gray-50 dark:hover:bg-slate-700 text-text dark:text-textDark rounded-lg text-sm font-medium flex items-center gap-2"
+        >
+          <i class="fas fa-rotate-left text-xs"></i> Reset
+        </button>
+        <button
+          id="exportBtn"
+          type="button"
+          class="btn px-4 py-2 bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark hover:bg-gray-50 dark:hover:bg-slate-700 text-text dark:text-textDark rounded-lg text-sm font-medium flex items-center gap-2"
+        >
+          <i class="fas fa-download text-xs"></i> Export CSV
+        </button>
+        <button
+          id="saveToDBBtn"
+          class="btn px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium flex items-center gap-2"
+        >
+          <i class="fas fa-save text-xs"></i> Simpan ke DB
+        </button>
+      </div>
+
+      <!-- Live Data Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
+        <!-- Accelerometer -->
+        <div
+          class="bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark rounded-xl p-5 shadow-sm theme-transition"
+        >
+          <h3
+            class="text-sm font-medium text-textSecondary dark:text-textSecondaryDark uppercase tracking-wider mb-4"
+          >
+            Accelerometer
+          </h3>
+          <div class="space-y-3">
+            <div class="flex justify-between items-center">
+              <span
+                class="text-textSecondary dark:text-textSecondaryDark text-sm"
+                >X-axis</span
+              >
+              <span class="data-value font-mono font-medium" id="accelX"
+                >0.00
+                <span
+                  class="text-xs text-textSecondary dark:text-textSecondaryDark"
+                  >m/s²</span
+                ></span
+              >
+            </div>
+            <div class="flex justify-between items-center">
+              <span
+                class="text-textSecondary dark:text-textSecondaryDark text-sm"
+                >Y-axis</span
+              >
+              <span class="data-value font-mono font-medium" id="accelY"
+                >0.00
+                <span
+                  class="text-xs text-textSecondary dark:text-textSecondaryDark"
+                  >m/s²</span
+                ></span
+              >
+            </div>
+            <div class="flex justify-between items-center">
+              <span
+                class="text-textSecondary dark:text-textSecondaryDark text-sm"
+                >Z-axis</span
+              >
+              <span class="data-value font-mono font-medium" id="accelZ"
+                >0.00
+                <span
+                  class="text-xs text-textSecondary dark:text-textSecondaryDark"
+                  >m/s²</span
+                ></span
+              >
+            </div>
+          </div>
+        </div>
+
+        <!-- Gyroscope -->
+        <div
+          class="bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark rounded-xl p-5 shadow-sm theme-transition"
+        >
+          <h3
+            class="text-sm font-medium text-textSecondary dark:text-textSecondaryDark uppercase tracking-wider mb-4"
+          >
+            Gyroscope
+          </h3>
+          <div class="space-y-3">
+            <div class="flex justify-between items-center">
+              <span
+                class="text-textSecondary dark:text-textSecondaryDark text-sm"
+                >X-axis</span
+              >
+              <span class="data-value font-mono font-medium" id="gyroX"
+                >0.00
+                <span
+                  class="text-xs text-textSecondary dark:text-textSecondaryDark"
+                  >rad/s</span
+                ></span
+              >
+            </div>
+            <div class="flex justify-between items-center">
+              <span
+                class="text-textSecondary dark:text-textSecondaryDark text-sm"
+                >Y-axis</span
+              >
+              <span class="data-value font-mono font-medium" id="gyroY"
+                >0.00
+                <span
+                  class="text-xs text-textSecondary dark:text-textSecondaryDark"
+                  >rad/s</span
+                ></span
+              >
+            </div>
+            <div class="flex justify-between items-center">
+              <span
+                class="text-textSecondary dark:text-textSecondaryDark text-sm"
+                >Z-axis</span
+              >
+              <span class="data-value font-mono font-medium" id="gyroZ"
+                >0.00
+                <span
+                  class="text-xs text-textSecondary dark:text-textSecondaryDark"
+                  >rad/s</span
+                ></span
+              >
+            </div>
+          </div>
+        </div>
+
+        <!-- Temperature & Orientation -->
+        <div
+          class="bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark rounded-xl p-5 shadow-sm theme-transition"
+        >
+          <h3
+            class="text-sm font-medium text-textSecondary dark:text-textSecondaryDark uppercase tracking-wider mb-4"
+          >
+            Environment
+          </h3>
+          <div class="space-y-3">
+            <div class="flex justify-between items-center">
+              <span
+                class="text-textSecondary dark:text-textSecondaryDark text-sm"
+                >Temperature</span
+              >
+              <span class="data-value font-mono font-medium" id="temp"
+                >0.0
+                <span
+                  class="text-xs text-textSecondary dark:text-textSecondaryDark"
+                  >°C</span
+                ></span
+              >
+            </div>
+            <div class="flex justify-between items-center">
+              <span
+                class="text-textSecondary dark:text-textSecondaryDark text-sm"
+                >Roll</span
+              >
+              <span class="data-value font-mono font-medium" id="roll"
+                >0.0
+                <span
+                  class="text-xs text-textSecondary dark:text-textSecondaryDark"
+                  >°</span
+                ></span
+              >
+            </div>
+            <div class="flex justify-between items-center">
+              <span
+                class="text-textSecondary dark:text-textSecondaryDark text-sm"
+                >Pitch</span
+              >
+              <span class="data-value font-mono font-medium" id="pitch"
+                >0.0
+                <span
+                  class="text-xs text-textSecondary dark:text-textSecondaryDark"
+                  >°</span
+                ></span
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        <div
+          class="bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark rounded-xl p-5 shadow-sm theme-transition"
+        >
+          <h3
+            class="text-sm font-medium text-textSecondary dark:text-textSecondaryDark uppercase tracking-wider mb-4"
+          >
+            Accelerometer Data
+          </h3>
+          <div class="chart-container">
+            <canvas id="accelChart"></canvas>
+          </div>
+        </div>
+        <div
+          class="bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark rounded-xl p-5 shadow-sm theme-transition"
+        >
+          <h3
+            class="text-sm font-medium text-textSecondary dark:text-textSecondaryDark uppercase tracking-wider mb-4"
+          >
+            Gyroscope Data
+          </h3>
+          <div class="chart-container">
+            <canvas id="gyroChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Data Table -->
+      <div
+        class="bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark rounded-xl shadow-sm overflow-hidden theme-transition"
+      >
+        <div class="px-5 py-4 border-b border-border dark:border-borderDark">
+          <h3
+            class="text-sm font-medium text-textSecondary dark:text-textSecondaryDark uppercase tracking-wider"
+          >
+            Recent Data Points
+          </h3>
+        </div>
+        <div class="table-scroll overflow-x-auto max-h-80">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-gray-50 dark:bg-slate-800 sticky top-0">
+              <tr>
+                <th
+                  class="px-4 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark"
+                >
+                  #
+                </th>
+                <th
+                  class="px-4 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark"
+                >
+                  Time
+                </th>
+                <th
+                  class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right"
+                >
+                  AX
+                </th>
+                <th
+                  class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right"
+                >
+                  AY
+                </th>
+                <th
+                  class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right"
+                >
+                  AZ
+                </th>
+                <th
+                  class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right"
+                >
+                  GX
+                </th>
+                <th
+                  class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right"
+                >
+                  GY
+                </th>
+                <th
+                  class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right"
+                >
+                  GZ
+                </th>
+                <th
+                  class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right"
+                >
+                  Temp
+                </th>
+                <th
+                  class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right"
+                >
+                  Roll
+                </th>
+                <th
+                  class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right"
+                >
+                  Pitch
+                </th>
+              </tr>
+            </thead>
+            <tbody
+              id="tableBody"
+              class="divide-y divide-border dark:divide-borderDark"
+            >
+              <!-- Data rows inserted by JavaScript -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <footer
+        class="mt-10 pt-6 border-t border-border dark:border-borderDark text-center text-xs text-textSecondary dark:text-textSecondaryDark"
+      >
+        <p>
+          MPU6050 Scientific Dashboard &copy; <span id="year"></span> |
+          Real-time sensor monitoring
+        </p>
+      </footer>
+    </div>
+    </main>
+
+    <!-- ===== SESSION NAME MODAL ===== -->
+    <div id="sessionModal" class="fixed inset-0 z-[100] flex items-center justify-center p-4 hidden">
+      <div class="fixed inset-0 bg-black/50 backdrop-blur-sm" onclick="closeSessionModal()"></div>
+      <div class="relative bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark rounded-2xl shadow-2xl w-full max-w-md p-6 theme-transition animate-modal-in">
+        <!-- Header -->
+        <div class="flex items-center gap-3 mb-5">
+          <div class="w-10 h-10 rounded-xl bg-primary/10 dark:bg-primaryDark/10 flex items-center justify-center text-primary dark:text-primaryDark">
+            <i class="fas fa-bookmark text-lg"></i>
+          </div>
+          <div>
+            <h3 class="text-lg font-semibold text-text dark:text-textDark">Save Session</h3>
+            <p class="text-sm text-textSecondary dark:text-textSecondaryDark mt-0.5">
+              Give a name for Session #<span id="modalSessionNumber">0</span>
+            </p>
+          </div>
+        </div>
+
+        <!-- Session info -->
+        <div class="bg-gray-50 dark:bg-slate-800/50 rounded-xl p-4 mb-5 grid grid-cols-2 gap-3 text-sm">
+          <div>
+            <span class="text-textSecondary dark:text-textSecondaryDark text-xs">Session</span>
+            <p class="font-semibold text-text dark:text-textDark">#<span id="modalSessionNum">0</span></p>
+          </div>
+          <div>
+            <span class="text-textSecondary dark:text-textSecondaryDark text-xs">Data Points</span>
+            <p class="font-semibold text-text dark:text-textDark" id="modalDataCount">0</p>
+          </div>
+          <div>
+            <span class="text-textSecondary dark:text-textSecondaryDark text-xs">Date</span>
+            <p class="font-semibold text-text dark:text-textDark" id="modalDate">-</p>
+          </div>
+          <div>
+            <span class="text-textSecondary dark:text-textSecondaryDark text-xs">Device</span>
+            <p class="font-semibold text-text dark:text-textDark">ESP8266_MPU6050</p>
+          </div>
+        </div>
+
+        <!-- Input -->
+        <div class="mb-5">
+          <label class="block text-sm font-medium text-text dark:text-textDark mb-1.5" for="sessionNameInput">
+            Session Name <span class="text-danger">*</span>
+          </label>
+          <input
+            id="sessionNameInput"
+            type="text"
+            class="w-full px-4 py-2.5 bg-background dark:bg-backgroundDark border border-border dark:border-borderDark rounded-xl text-sm text-text dark:text-textDark placeholder:text-textSecondary dark:placeholder:text-textSecondaryDark focus:outline-none focus:ring-2 focus:ring-primary dark:focus:ring-primaryDark focus:border-transparent transition-all"
+            placeholder="e.g. First calibration"
+            maxlength="100"
+            autocomplete="off"
+          />
+        </div>
+
+        <!-- Actions -->
+        <div class="flex items-center justify-end gap-3">
+          <button
+            onclick="closeSessionModal()"
+            class="px-4 py-2.5 bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark hover:bg-gray-50 dark:hover:bg-slate-700 text-text dark:text-textDark rounded-xl text-sm font-medium transition-all"
+          >
+            Cancel
+          </button>
+          <button
+            id="confirmSaveBtn"
+            onclick="confirmSaveSession()"
+            class="px-5 py-2.5 bg-primary hover:bg-blue-700 dark:bg-primaryDark dark:hover:bg-blue-600 text-white rounded-xl text-sm font-medium transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <i class="fas fa-save text-xs"></i> Save
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <style>
+      @keyframes modal-in {
+        from { opacity: 0; transform: scale(0.95) translateY(10px); }
+        to { opacity: 1; transform: scale(1) translateY(0); }
+      }
+      .animate-modal-in {
+        animation: modal-in 0.2s ease-out;
+      }
+    </style>
+
+    <script src="script.js"></script>
+  </body>
+</html>

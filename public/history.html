@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="id" class="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MPU6050 - History Record</title>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Minimal Font Awesome for essential icons -->
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
+
+    <!-- Tailwind Config with dark mode support -->
+    <script>
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              primary: "#2563eb",
+              primaryDark: "#3b82f6",
+              background: "#f8fafc",
+              backgroundDark: "#0f172a",
+              surface: "#ffffff",
+              surfaceDark: "#1e293b",
+              border: "#e2e8f0",
+              borderDark: "#334155",
+              text: "#1e293b",
+              textDark: "#f1f5f9",
+              textSecondary: "#64748b",
+              textSecondaryDark: "#94a3b8",
+              success: "#16a34a",
+              warning: "#ca8a04",
+              danger: "#dc2626",
+            },
+            fontFamily: {
+              sans: ["Inter", "system-ui", "sans-serif"],
+              mono: ["JetBrains Mono", "monospace"],
+            },
+          },
+        },
+      };
+    </script>
+
+    <!-- Google Fonts -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+
+    <style>
+      /* Base styles & transitions */
+      body {
+        font-family: "Inter", system-ui, sans-serif;
+        transition:
+          background-color 0.3s ease,
+          color 0.3s ease;
+      }
+      .font-mono {
+        font-family: "JetBrains Mono", monospace;
+      }
+
+      /* Toggle switch styles */
+      .toggle-switch {
+        position: relative;
+        display: inline-block;
+        width: 44px;
+        height: 24px;
+      }
+      .toggle-switch input {
+        opacity: 0;
+        width: 0;
+        height: 0;
+      }
+      .toggle-slider {
+        position: absolute;
+        cursor: pointer;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background-color: #cbd5e1;
+        transition: 0.3s;
+        border-radius: 24px;
+      }
+      .toggle-slider:before {
+        position: absolute;
+        content: "";
+        height: 18px;
+        width: 18px;
+        left: 3px;
+        bottom: 3px;
+        background-color: white;
+        transition: 0.3s;
+        border-radius: 50%;
+      }
+      input:checked + .toggle-slider {
+        background-color: #2563eb;
+      }
+      input:checked + .toggle-slider:before {
+        transform: translateX(20px);
+      }
+      html.dark .toggle-slider {
+        background-color: #475569;
+      }
+      html.dark input:checked + .toggle-slider {
+        background-color: #3b82f6;
+      }
+
+      /* Smooth theme transition for all elements */
+      .theme-transition,
+      .theme-transition *,
+      .theme-transition *::before,
+      .theme-transition *::after {
+        transition:
+          background-color 0.25s ease,
+          border-color 0.25s ease,
+          color 0.25s ease,
+          fill 0.25s ease !important;
+      }
+
+      /* ===== SIDEBAR STYLES ===== */
+      .sidebar {
+        width: 260px;
+        min-height: 100vh;
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        z-index: 50;
+      }
+      .sidebar-link {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 16px;
+        border-radius: 10px;
+        font-size: 0.9rem;
+        font-weight: 500;
+        transition: all 0.2s ease;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      .sidebar-link i {
+        width: 20px;
+        text-align: center;
+        font-size: 1rem;
+      }
+      .sidebar-link:hover {
+        transform: translateX(3px);
+      }
+      .sidebar-link.active {
+        background: rgba(37, 99, 235, 0.12);
+        color: #2563eb;
+        font-weight: 600;
+      }
+      html.dark .sidebar-link.active {
+        background: rgba(59, 130, 246, 0.15);
+        color: #60a5fa;
+      }
+      .sidebar-link.active::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 3px;
+        height: 24px;
+        background: #2563eb;
+        border-radius: 0 3px 3px 0;
+      }
+      html.dark .sidebar-link.active::before {
+        background: #60a5fa;
+      }
+
+      /* Mobile sidebar overlay */
+      .sidebar-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 40;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.3s ease;
+      }
+      .sidebar-overlay.open {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .hamburger-btn {
+        display: none;
+        background: none;
+        border: none;
+        cursor: pointer;
+        padding: 8px;
+        border-radius: 8px;
+        color: inherit;
+        font-size: 1.25rem;
+      }
+      .hamburger-btn:hover {
+        background: rgba(0,0,0,0.05);
+      }
+      html.dark .hamburger-btn:hover {
+        background: rgba(255,255,255,0.05);
+      }
+
+      @media (max-width: 768px) {
+        .sidebar {
+          position: fixed;
+          left: -280px;
+          top: 0;
+          bottom: 0;
+          transition: left 0.3s ease;
+          z-index: 50;
+        }
+        .sidebar.open {
+          left: 0;
+        }
+        .hamburger-btn {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .main-content {
+          margin-left: 0 !important;
+        }
+      }
+
+      .sidebar-divider {
+        height: 1px;
+        background: #e2e8f0;
+        margin: 8px 16px;
+      }
+      html.dark .sidebar-divider {
+        background: #334155;
+      }
+
+      .sidebar-logo {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 20px 16px 16px;
+      }
+      .sidebar-logo .logo-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.1rem;
+      }
+
+      /* ===== HISTORY TABLE STYLES ===== */
+      .table-scroll::-webkit-scrollbar {
+        height: 6px;
+        width: 6px;
+      }
+      .table-scroll::-webkit-scrollbar-track {
+        background: #f1f5f9;
+        border-radius: 3px;
+      }
+      .table-scroll::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 3px;
+      }
+      .table-scroll::-webkit-scrollbar-thumb:hover {
+        background: #94a3b8;
+      }
+      html.dark .table-scroll::-webkit-scrollbar-track {
+        background: #1e293b;
+      }
+      html.dark .table-scroll::-webkit-scrollbar-thumb {
+        background: #475569;
+      }
+      html.dark .table-scroll::-webkit-scrollbar-thumb:hover {
+        background: #64748b;
+      }
+
+      .status-dot {
+        animation: pulse 2s infinite;
+      }
+      @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.6; }
+      }
+
+      .badge {
+        padding: 2px 10px;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 500;
+      }
+
+      /* Session dropdown scrollbar */
+      .session-option:last-child {
+        border-bottom: none !important;
+      }
+      #sessionOptionsContainer::-webkit-scrollbar {
+        width: 4px;
+      }
+      #sessionOptionsContainer::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      #sessionOptionsContainer::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 2px;
+      }
+      html.dark #sessionOptionsContainer::-webkit-scrollbar-thumb {
+        background: #475569;
+      }
+    </style>
+  </head>
+  <body
+    class="bg-background text-text dark:bg-backgroundDark dark:text-textDark min-h-screen theme-transition flex"
+  >
+    <!-- Mobile Overlay -->
+    <div id="sidebarOverlay" class="sidebar-overlay" onclick="toggleSidebar()"></div>
+
+    <!-- Hamburger Button (mobile) -->
+    <button id="hamburgerBtn" class="hamburger-btn fixed top-4 left-4 z-50" onclick="toggleSidebar()" aria-label="Toggle menu">
+      <i class="fas fa-bars"></i>
+    </button>
+
+    <!-- ===== SIDEBAR ===== -->
+    <aside
+      id="sidebar"
+      class="sidebar bg-surface dark:bg-surfaceDark border-r border-border dark:border-borderDark theme-transition"
+    >
+      <!-- Logo -->
+      <div class="sidebar-logo">
+        <div class="logo-icon bg-primary dark:bg-primaryDark text-white">
+          <i class="fas fa-microchip"></i>
+        </div>
+        <div>
+          <h2 class="text-base font-semibold text-text dark:text-textDark leading-tight">MPU6050</h2>
+          <p class="text-xs text-textSecondary dark:text-textSecondaryDark">Sensor Monitor</p>
+        </div>
+      </div>
+
+      <div class="sidebar-divider"></div>
+
+      <!-- Navigation -->
+      <nav class="flex-1 px-3 py-3 space-y-1">
+        <a href="index.html" class="sidebar-link relative text-text dark:text-textDark hover:bg-gray-100 dark:hover:bg-slate-800">
+          <i class="fas fa-chart-pie"></i>
+          <span>Dashboard</span>
+        </a>
+        <a href="history.html" class="sidebar-link active relative text-text dark:text-textDark hover:bg-gray-100 dark:hover:bg-slate-800">
+          <i class="fas fa-clock-rotate-left"></i>
+          <span>History Record</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-divider"></div>
+
+      <!-- Bottom: Dark Mode Toggle -->
+      <div class="px-4 py-4">
+        <div class="flex items-center justify-between">
+          <span class="text-sm text-textSecondary dark:text-textSecondaryDark">
+            <i class="fas fa-palette mr-2"></i>Dark Mode
+          </span>
+          <label class="toggle-switch">
+            <input type="checkbox" id="themeToggle" aria-label="Toggle dark mode" />
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ===== MAIN CONTENT ===== -->
+    <main class="flex-1 min-h-screen overflow-hidden">
+      <!-- Top Bar -->
+      <div class="sticky top-0 z-30 bg-background/80 dark:bg-backgroundDark/80 backdrop-blur-sm border-b border-border dark:border-borderDark px-4 py-3 flex items-center justify-between gap-3 ml-12 md:ml-0">
+        <div class="flex items-center gap-3">
+          <h1 class="text-lg md:text-xl font-semibold truncate">History Record</h1>
+        </div>
+        <div class="flex items-center gap-3 text-sm">
+          <span class="text-xs text-textSecondary dark:text-textSecondaryDark">
+            <i class="fas fa-clock-rotate-left mr-1"></i>Historical Data
+          </span>
+        </div>
+      </div>
+
+      <!-- History Content -->
+      <div class="max-w-7xl mx-auto px-4 py-6">
+        <!-- Controls Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+          <div class="flex flex-wrap items-center gap-3">
+            <!-- Session Dropdown (professional style) -->
+            <div class="relative">
+              <div class="flex items-center gap-2 px-4 py-2 bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark rounded-lg shadow-sm cursor-pointer hover:border-primary dark:hover:border-primaryDark transition-colors" onclick="document.getElementById('sessionSelect').classList.toggle('hidden');document.getElementById('sessionChevron').classList.toggle('fa-chevron-down');document.getElementById('sessionChevron').classList.toggle('fa-chevron-up')">
+                <i class="fas fa-layer-group text-primary dark:text-primaryDark text-sm"></i>
+                <span id="sessionDropdownLabel" class="text-sm font-medium text-text dark:text-textDark min-w-[180px]">All Sessions</span>
+                <i id="sessionChevron" class="fas fa-chevron-down text-xs text-textSecondary dark:text-textSecondaryDark ml-2"></i>
+              </div>
+              <div id="sessionSelect" class="hidden absolute top-full left-0 mt-1 w-full min-w-[320px] bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark rounded-xl shadow-lg z-50 overflow-hidden">
+                <div class="max-h-64 overflow-y-auto py-1">
+                  <div class="session-option px-4 py-2.5 text-sm font-medium text-text dark:text-textDark hover:bg-gray-50 dark:hover:bg-slate-800 cursor-pointer transition-colors flex items-center gap-3 border-b border-border/50 dark:border-borderDark/50" data-session="0" onclick="selectSession(0, this)">
+                    <i class="fas fa-globe text-primary dark:text-primaryDark text-xs w-4"></i>
+                    <span>All Sessions</span>
+                  </div>
+                  <div id="sessionOptionsContainer">
+                    <!-- Session options inserted by JavaScript -->
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="w-px h-8 bg-border dark:bg-borderDark"></div>
+
+            <button
+              id="refreshBtn"
+              class="btn px-3 py-2 bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark hover:bg-gray-50 dark:hover:bg-slate-700 text-text dark:text-textDark rounded-lg text-sm flex items-center gap-2"
+            >
+              <i class="fas fa-rotate text-xs"></i> Refresh
+            </button>
+            <button
+              id="loadFromFileBtn"
+              class="btn px-3 py-2 bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark hover:bg-gray-50 dark:hover:bg-slate-700 text-text dark:text-textDark rounded-lg text-sm flex items-center gap-2"
+            >
+              <i class="fas fa-file-import text-xs"></i> CSV
+            </button>
+            <button
+              id="exportHistoryBtn"
+              class="btn px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm flex items-center gap-2"
+            >
+              <i class="fas fa-download text-xs"></i> Export
+            </button>
+          </div>
+          <div class="flex items-center gap-2 text-xs text-textSecondary dark:text-textSecondaryDark">
+            <i class="fas fa-database"></i>
+            <span id="recordCount">Records: <strong class="text-text dark:text-textDark">0</strong></span>
+          </div>
+        </div>
+
+        <!-- Stats Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          <div class="bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark rounded-xl p-4 theme-transition">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-lg bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-primary dark:text-primaryDark">
+                <i class="fas fa-database"></i>
+              </div>
+              <div>
+                <p class="text-xs text-textSecondary dark:text-textSecondaryDark">Total Records</p>
+                <p class="text-xl font-semibold text-text dark:text-textDark" id="totalRecords">0</p>
+              </div>
+            </div>
+          </div>
+          <div class="bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark rounded-xl p-4 theme-transition">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-lg bg-green-100 dark:bg-green-900/30 flex items-center justify-center text-success">
+                <i class="fas fa-calendar"></i>
+              </div>
+              <div>
+                <p class="text-xs text-textSecondary dark:text-textSecondaryDark">Date Range</p>
+                <p class="text-sm font-semibold text-text dark:text-textDark" id="dateRange">-</p>
+              </div>
+            </div>
+          </div>
+          <div class="bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark rounded-xl p-4 theme-transition">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-lg bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center text-purple-600 dark:text-purple-400">
+                <i class="fas fa-layer-group"></i>
+              </div>
+              <div>
+                <p class="text-xs text-textSecondary dark:text-textSecondaryDark">Active Session</p>
+                <p class="text-sm font-semibold text-text dark:text-textDark" id="activeSession">All Sessions</p>
+              </div>
+            </div>
+          </div>
+          <div class="bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark rounded-xl p-4 theme-transition">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-lg bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center text-warning">
+                <i class="fas fa-chart-line"></i>
+              </div>
+              <div>
+                <p class="text-xs text-textSecondary dark:text-textSecondaryDark">Avg Temperature</p>
+                <p class="text-xl font-semibold text-text dark:text-textDark" id="avgTemp">-</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chart Preview -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+          <div class="bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark rounded-xl p-5 shadow-sm theme-transition">
+            <h3 class="text-sm font-medium text-textSecondary dark:text-textSecondaryDark uppercase tracking-wider mb-4">
+              Accelerometer History
+            </h3>
+            <div class="chart-container" style="position: relative; height: 280px;">
+              <canvas id="historyAccelChart"></canvas>
+            </div>
+          </div>
+          <div class="bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark rounded-xl p-5 shadow-sm theme-transition">
+            <h3 class="text-sm font-medium text-textSecondary dark:text-textSecondaryDark uppercase tracking-wider mb-4">
+              Gyroscope History
+            </h3>
+            <div class="chart-container" style="position: relative; height: 280px;">
+              <canvas id="historyGyroChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Data Table -->
+        <div class="bg-surface dark:bg-surfaceDark border border-border dark:border-borderDark rounded-xl shadow-sm overflow-hidden theme-transition">
+          <div class="px-5 py-4 border-b border-border dark:border-borderDark">
+            <h3 class="text-sm font-medium text-textSecondary dark:text-textSecondaryDark uppercase tracking-wider">
+              Sensor Data Points
+            </h3>
+          </div>
+          <div class="table-scroll overflow-x-auto max-h-[500px]">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-gray-50 dark:bg-slate-800 sticky top-0">
+                <tr>
+                  <th class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark">#</th>
+                  <th class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark">Sess</th>
+                  <th class="px-4 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark">Time</th>
+                  <th class="px-4 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark">Date</th>
+                  <th class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right">AX</th>
+                  <th class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right">AY</th>
+                  <th class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right">AZ</th>
+                  <th class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right">GX</th>
+                  <th class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right">GY</th>
+                  <th class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right">GZ</th>
+                  <th class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right">Temp</th>
+                  <th class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right">Roll</th>
+                  <th class="px-3 py-3 text-xs font-medium text-textSecondary dark:text-textSecondaryDark text-right">Pitch</th>
+                </tr>
+              </thead>
+              <tbody id="historyTableBody" class="divide-y divide-border dark:divide-borderDark">
+                <!-- Data rows inserted by JavaScript -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <footer class="mt-10 pt-6 border-t border-border dark:border-borderDark text-center text-xs text-textSecondary dark:text-textSecondaryDark">
+          <p>MPU6050 Scientific Dashboard &copy; <span id="year"></span> | History Record</p>
+        </footer>
+      </div>
+    </main>
+
+    <script src="history.js"></script>
+  </body>
+</html>
