@@ -1,3 +1,6 @@
+## NOTE!!
+### README MASIH DALAM PENYESUAIAN KARENA PERUBAHAN SKEMA
+
 # MPU6050 Website Sensor Reader 📊
 
 **Sistem monitoring data sensor MPU6050 (Accelerometer & Gyroscope) berbasis ESP8266** — Sebuah web application yang menampilkan data pembacaan sensor secara real-time melalui dashboard interaktif, menyimpan riwayat data ke database SQLite, dan menyediakan fitur analisis data historis.
