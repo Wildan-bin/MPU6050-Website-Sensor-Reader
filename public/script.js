@@ -1,28 +1,14 @@
-/**
- * MPU6050 Real-time Dashboard - Modular Script
- * 
- * Features:
- * - WebSocket real-time data from ESP8266
- * - Light/Dark theme toggle with persistence
- * - Chart.js visualization with theme-aware styling
- * - Live data display + scrollable data table
- * - CSV export + optional SQLite history loading
- * 
- * Dependencies: Chart.js, Tailwind CSS, Font Awesome
- */
-
-// ============ VARIABEL GLOBAL ============
-let accelChart = null;  
+let accelChart = null;
 let gyroChart = null;
 let isReading = false;
 let dataPoints = [];
 let dataCount = 0;
-let socket = null;
-let currentSession = 0;          // Session berjalan (default 0)
-let currentSessionDatabase = 0;  // Session terakhir dari database
-const MAX_DATA_POINTS = 100; // ✅ Fixed: added semicolon
-const WS_URL = "ws://192.168.1.17:81"; // <-- GANTI DENGAN IP ESP8266 ANDA!
-// const WS_URL = "ws://210.210.10.124:81";
+let ws = null;
+let currentSession = 0;
+let currentSessionDatabase = 0;
+const MAX_DATA_POINTS = 100;
+const API_BASE = window.location.origin;
+const WS_URL = `ws://${window.location.hostname}:3000`;
 
 // ============ SIDEBAR TOGGLE (MOBILE) ============
 function toggleSidebar() {
@@ -313,9 +299,7 @@ async function confirmSaveSession() {
     saveBtn.disabled = true;
     saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin text-xs"></i> Saving...';
 
-    const apiBase = window.location.origin;
     const totalData = localDataBuffer.length;
-    const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
 
     try {
         // 1. Simpan data sensor ke sensor_data
@@ -339,10 +323,10 @@ async function confirmSaveSession() {
             pitch: item.pitch
         }));
 
-        const sensorRes = await fetch(`${apiBase}/api/data-batch`, {
+        const sensorRes = await fetch(`${API_BASE}/api/data-batch`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ data: dataToSend })
+            body: JSON.stringify({ data: dataToSend, session: currentSession })
         });
 
         if (!sensorRes.ok) {
@@ -353,14 +337,13 @@ async function confirmSaveSession() {
         console.log(`✅ Saved ${sensorResult.count} data points to sensor_data`);
 
         // 2. Simpan session record ke session_record
-        const sessionRes = await fetch(`${apiBase}/api/session/save`, {
+        const sessionRes = await fetch(`${API_BASE}/api/session/save`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 session: currentSession,
                 session_name: sessionName,
-                total_data: totalData,
-                date: today
+                total_data: totalData
             })
         });
 
@@ -389,10 +372,78 @@ async function confirmSaveSession() {
     }
 }
 
-// ============ SAVE DATA TO BACKEND (trigger modal) ============
-function saveDataToSQLite() {
-    openSessionModal();
+// ============ SAVE DATA TO BACKEND (untuk tombol "Simpan ke DB") ============
+async function saveDataToSQLite() {
+    if (localDataBuffer.length === 0) {
+        alert('Tidak ada data untuk disimpan!');
+        return;
+    }
+    
+    // Show saving indicator
+    const saveBtn = document.getElementById('saveToDBBtn');
+    if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin text-xs"></i> Menyimpan...';
+    }
+    
+    try {
+        // Prepare data for backend
+        const dataToSend = localDataBuffer.map(item => ({
+            device_id: "ESP8266_MPU6050_MANUAL",
+            timestamp: item.timestamp,
+            data_count: item.timestamp % 1000000,
+            accel: {
+                x: item.accel.x,
+                y: item.accel.y,
+                z: item.accel.z
+            },
+            gyro: {
+                x: item.gyro.x,
+                y: item.gyro.y,
+                z: item.gyro.z
+            },
+            temperature: item.temperature,
+            roll: item.roll,
+            pitch: item.pitch
+        }));
+        
+        // Send batch to backend
+        const response = await fetch(`${API_BASE}/api/data-batch`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ data: dataToSend, session: currentSession || 1 })
+        });
+        
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${await response.text()}`);
+        }
+        
+        const result = await response.json();
+        console.log(`✅ Berhasil menyimpan ${result.count} data points`);
+        alert(`Berhasil menyimpan ${result.count} data points ke database!`);
+        
+        // Clear local buffer after successful save
+        localDataBuffer = [];
+        
+    } catch (error) {
+        console.error('❌ Gagal menyimpan ke database:', error);
+        alert(`Gagal menyimpan ke database: ${error.message}`);
+    } finally {
+        // Restore button
+        if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.innerHTML = '<i class="fas fa-save text-xs"></i> Simpan ke DB';
+        }
+    }
 }
+
+// ============ CATATAN: AUTO-SAVE ============
+// Auto-save ke DB sudah ditangani SEPENUHNYA oleh server:
+// - Data ESP/simulasi via WebSocket → langsung disimpan server ke DB
+// - Manual "Simpan ke DB" tetap tersedia untuk menyimpan session record
+// Tidak perlu auto-save dari client untuk menghindari SQLITE_BUSY (double write)
 
 // ============ UPDATE LIVE DATA ============
 function updateLiveData(data) {
@@ -468,8 +519,7 @@ function addTableRow(data) {
 // ============ SESSION MANAGEMENT ============
 async function fetchLatestSession() {
     try {
-        const apiBase = window.location.origin;
-        const response = await fetch(`${apiBase}/api/session/latest`);
+        const response = await fetch(`${API_BASE}/api/session/latest`);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const result = await response.json();
         currentSessionDatabase = result.session || 0;
@@ -480,9 +530,8 @@ async function fetchLatestSession() {
     }
 }
 
-// ============ WEBSOCKET CONNECTION ============
+// ============ WEBSOCKET (via Backend) ============
 function connectWebSocket() {
-    // Clear any pending reconnect timeout
     if (window.wsReconnectTimeout) {
         clearTimeout(window.wsReconnectTimeout);
         window.wsReconnectTimeout = null;
@@ -490,34 +539,47 @@ function connectWebSocket() {
     
     try {
         console.log(`🔌 Connecting to ${WS_URL}...`);
-        socket = new WebSocket(WS_URL);
+        ws = new WebSocket(WS_URL);
         
-        // ✅ Connection timeout: 5 seconds
-        const connectionTimeout = setTimeout(() => {
-            if (socket && (socket.readyState === WebSocket.CONNECTING)) {
-                console.warn("⏱️ WebSocket connection timeout, retrying...");
-                socket.close();
+        const timeout = setTimeout(() => {
+            if (ws && ws.readyState === WebSocket.CONNECTING) {
+                console.warn("⏱️ WS timeout");
+                ws.close();
                 scheduleReconnect();
             }
         }, 5000);
         
-        socket.onopen = function() {
-            clearTimeout(connectionTimeout); // ✅ Clear timeout on success
-            console.log("✅ WebSocket terhubung!");
+        ws.onopen = function() {
+            clearTimeout(timeout);
+            console.log("✅ Connected to server WebSocket!");
+            
+            // Register sebagai web client
+            ws.send(JSON.stringify({ type: 'register_web' }));
+            
             const statusEl = document.getElementById('connectionStatus');
             if (statusEl) {
-                statusEl.innerHTML = `<i class="fas fa-circle text-success text-xs status-dot"></i> <span class="text-success">Terhubung</span>`;
+                statusEl.innerHTML = `<i class="fas fa-circle text-success text-xs status-dot"></i> <span class="text-success">Terhubung ke server</span>`;
             }
             const startBtn = document.getElementById('startBtn');
             if (startBtn) startBtn.disabled = false;
         };
         
-        socket.onmessage = function(event) {
+        ws.onmessage = function(event) {
             try {
                 const data = JSON.parse(event.data);
-                if (data.status === 'connected') return;
                 
-                // Handle both nested {accel:{x,y,z}} and flat {accel_x,accel_y,accel_z} formats
+                // Handle non-sensor messages
+                if (data.type === 'registered' || data.type === 'register_web' || data.type === 'serial_status') return;
+                
+                // Serial sensor data broadcast dari server
+                if (data.type === 'sensor_data' && data.payload) {
+                    if (isReading) {
+                        updateCharts(data.payload);
+                    }
+                    return;
+                }
+                
+                // Sensor data dari ESP (via backend relay)
                 const sensorData = {
                     accel: {
                         x: data.accel?.x ?? data.accel_x ?? 0,
@@ -538,13 +600,13 @@ function connectWebSocket() {
                     updateCharts(sensorData);
                 }
             } catch (e) {
-                console.error("❌ Error parsing WebSocket message:", e);
+                console.error("❌ Parse error:", e);
             }
         };
         
-        socket.onclose = function() {
-            clearTimeout(connectionTimeout);
-            console.log("❌ WebSocket terputus!");
+        ws.onclose = function() {
+            clearTimeout(timeout);
+            console.log("❌ WS disconnected!");
             const statusEl = document.getElementById('connectionStatus');
             if (statusEl) {
                 statusEl.innerHTML = `<i class="fas fa-circle text-danger text-xs"></i> <span class="text-danger">Terputus</span>`;
@@ -553,28 +615,24 @@ function connectWebSocket() {
             const stopBtn = document.getElementById('stopBtn');
             if (startBtn) startBtn.disabled = true;
             if (stopBtn) stopBtn.disabled = true;
-            
             scheduleReconnect();
         };
         
-        socket.onerror = function(error) {
-            clearTimeout(connectionTimeout);
-            console.error("❌ WebSocket error:", error);
-            socket.close(); // Ensure cleanup
+        ws.onerror = function() {
+            clearTimeout(timeout);
+            ws.close();
         };
         
     } catch(e) {
-        console.error("❌ Gagal koneksi WebSocket:", e);
+        console.error("❌ WS error:", e);
         scheduleReconnect();
     }
 }
 
 function scheduleReconnect() {
-    if (window.wsReconnectTimeout) return; // Avoid duplicate timers
-    
+    if (window.wsReconnectTimeout) return;
     const delay = Math.min(10000, (window.wsReconnectDelay || 3000) * 1.5);
     window.wsReconnectDelay = delay;
-    
     console.log(`🔄 Reconnect in ${delay}ms...`);
     window.wsReconnectTimeout = setTimeout(() => {
         window.wsReconnectTimeout = null;
@@ -582,65 +640,314 @@ function scheduleReconnect() {
     }, delay);
 }
 
-// ============ KONTROL: MULAI BACA ============
-function startReading() {
-    if (isReading || !socket || socket.readyState !== WebSocket.OPEN) return;
-    
-    // === SESSION LOGIC ===
-    if (currentSession === 0) {
-        currentSession = currentSessionDatabase + 1;
-    } else {
-        currentSession++;
-    }
-    console.log(`📋 Session dimulai: #${currentSession}`);
-    
-    // Tampilkan session indicator
-    const sessionEl = document.getElementById('sessionBadge');
-    if (sessionEl) {
-        sessionEl.innerHTML = `<i class="fas fa-tag text-xs"></i> Session: #${currentSession}`;
-        sessionEl.classList.remove('hidden');
-    }
-    
-    isReading = true;
-    const startBtn = document.getElementById('startBtn');
-    const stopBtn = document.getElementById('stopBtn');
-    if (startBtn) startBtn.disabled = true;
-    if (stopBtn) stopBtn.disabled = false;
-    
-    const statusEl = document.getElementById('connectionStatus');
-    if (statusEl) {
-        statusEl.innerHTML = `<i class="fas fa-circle text-success text-xs status-dot"></i> <span class="text-success">Membaca data...</span>`;
-    }
-    
-    socket.send("start");
+function scheduleReconnect() {
+    if (window.wsReconnectTimeout) return;
+    const delay = Math.min(10000, (window.wsReconnectDelay || 3000) * 1.5);
+    window.wsReconnectDelay = delay;
+    console.log(`🔄 Reconnect in ${delay}ms...`);
+    window.wsReconnectTimeout = setTimeout(() => {
+        window.wsReconnectTimeout = null;
+        connectWebSocket();
+    }, delay);
 }
 
-// ============ KONTROL: STOP BACA ============
-function stopReading() {
-    if (!isReading) return;
+// ============ KONTROL: MULAI BACA (SERIAL via Web) ============
+function startReading() {
+    // Tampilkan modal untuk isi info session
+    openStartSessionModal();
+}
+
+function openStartSessionModal() {
+    const modal = document.getElementById('startSessionModal');
+    if (!modal) return;
     
-    isReading = false;
-    const startBtn = document.getElementById('startBtn');
-    const stopBtn = document.getElementById('stopBtn');
-    if (startBtn) startBtn.disabled = false;
-    if (stopBtn) stopBtn.disabled = true;
+    document.getElementById('startSessionForm').reset();
+    const today = new Date().toLocaleDateString('id-ID');
+    document.getElementById('startSessionName').value = `Session ${today}`;
+    
+    modal.classList.remove('hidden');
+}
+
+function closeStartSessionModal() {
+    document.getElementById('startSessionModal')?.classList.add('hidden');
+}
+
+async function confirmStartSession() {
+    const data = {
+        session_name: document.getElementById('startSessionName').value.trim(),
+        nomor_rm: document.getElementById('startNomorRM').value.trim(),
+        nama_pasien: document.getElementById('startNamaPasien').value.trim(),
+        tempat_lahir: document.getElementById('startTempatLahir').value.trim(),
+        tanggal_lahir: document.getElementById('startTanggalLahir').value,
+        tinggi_badan: parseFloat(document.getElementById('startTinggiBadan').value) || 0,
+        berat_badan: parseFloat(document.getElementById('startBeratBadan').value) || 0
+    };
+    
+    if (!data.session_name) {
+        alert('Nama session harus diisi!');
+        return;
+    }
+    
+    const btn = document.getElementById('confirmStartBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Memulai...';
+    
+    try {
+        const resp = await fetch(`${API_BASE}/api/serial/start`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const result = await resp.json();
+        
+        currentSession = result.session;
+        isReading = true;
+        
+        document.getElementById('startBtn').disabled = true;
+        document.getElementById('stopBtn').disabled = false;
+        
+        const statusEl = document.getElementById('connectionStatus');
+        if (statusEl) {
+            statusEl.innerHTML = `<i class="fas fa-circle text-success text-xs status-dot"></i> <span class="text-success">Membaca data (Sesi: ${currentSession})...</span>`;
+        }
+        const badge = document.getElementById('sessionBadge');
+        if (badge) {
+            badge.classList.remove('hidden');
+            badge.querySelector('span').textContent = `Session: #${currentSession}`;
+        }
+        
+        closeStartSessionModal();
+        console.log(`📋 Session #${currentSession} started`);
+        
+    } catch (error) {
+        console.error('❌ Gagal start:', error);
+        alert('Gagal memulai session: ' + error.message);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fas fa-play"></i> Mulai';
+    }
+}
+
+// ============ KONTROL: STOP BACA (SERIAL) ============
+async function stopReading() {
+    if (!isReading) return;
     
     const statusEl = document.getElementById('connectionStatus');
     if (statusEl) {
-        statusEl.innerHTML = `<i class="fas fa-circle text-warning text-xs"></i> <span class="text-warning">Dihentikan</span>`;
+        statusEl.innerHTML = `<i class="fas fa-circle text-warning text-xs"></i> <span class="text-warning">Menghentikan...</span>`;
     }
     
-    if (socket && socket.readyState === WebSocket.OPEN) {
-        socket.send("stop");
+    try {
+        await fetch(`${API_BASE}/api/serial/stop`, { method: 'POST' });
+    } catch (e) {
+        console.warn('⚠️ Stop request failed:', e);
+    }
+    
+    isReading = false;
+    
+    document.getElementById('startBtn').disabled = false;
+    document.getElementById('stopBtn').disabled = true;
+    
+    if (statusEl) {
+        statusEl.innerHTML = `<i class="fas fa-circle text-warning text-xs"></i> <span class="text-warning">Dihentikan (Sesi: ${currentSession})</span>`;
+    }
+    
+    console.log(`📋 Session #${currentSession} stopped`);
+}
+
+// ============ SIMULASI DATA (Client-Side - langsung di browser) ============
+let isSimulating = false;
+let simulationClientInterval = null;
+let simulationAutoSaveInterval = null;
+let simCount = 0;
+
+function toggleSimulation() {
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+        alert('Tidak terhubung ke server!');
+        return;
+    }
+    
+    isSimulating = !isSimulating;
+    const btn = document.getElementById('simulateBtn');
+    const btnText = document.getElementById('simulateBtnText');
+    
+    if (isSimulating) {
+        // ✅ Start client-side simulation (data muncul langsung, tidak bergantung server)
+        // Tidak kirim perintah ke server untuk menghindari duplikasi data
+        startClientSimulation();
+        
+        if (btn) {
+            btn.classList.remove('bg-amber-500', 'hover:bg-amber-600');
+            btn.classList.add('bg-red-500', 'hover:bg-red-600');
+        }
+        if (btnText) btnText.textContent = 'Stop Simulasi';
+        console.log('🎮 Client simulation started');
+    } else {
+        stopClientSimulation();
+        
+        if (btn) {
+            btn.classList.remove('bg-red-500', 'hover:bg-red-600');
+            btn.classList.add('bg-amber-500', 'hover:bg-amber-600');
+        }
+        if (btnText) btnText.textContent = 'Simulasi';
+        console.log('🎮 Client simulation stopped');
+    }
+}
+
+function startClientSimulation() {
+    if (simulationClientInterval) return;
+    simCount = 0;
+    
+    // Auto-start session jika belum ada
+    if (currentSession === 0) {
+        currentSession = 1;
+    }
+    // Update session badge
+    const sessionBadge = document.getElementById('sessionBadge');
+    if (sessionBadge) {
+        sessionBadge.classList.remove('hidden');
+        sessionBadge.querySelector('span').textContent = `Session: #${currentSession}`;
+    }
+    
+    console.log('🎮 Starting CLIENT-SIDE simulation (bypass WS dependency)');
+    
+    // ✅ Auto-save simulation data ke DB setiap 1 detik
+    startSimulationAutoSave();
+    
+    simulationClientInterval = setInterval(() => {
+        simCount++;
+        const t = Date.now() * 0.001;
+        
+        // Fake MPU6050 data with sine wave + random noise
+        const fakeData = {
+            accel: {
+                x: Math.sin(t * 0.5) * 2 + (Math.random() - 0.5) * 0.3,
+                y: Math.cos(t * 0.7) * 1.5 + (Math.random() - 0.5) * 0.3,
+                z: 9.8 + Math.sin(t * 0.3) * 0.5 + (Math.random() - 0.5) * 0.2
+            },
+            gyro: {
+                x: Math.sin(t * 1.1) * 30 + (Math.random() - 0.5) * 5,
+                y: Math.cos(t * 0.9) * 25 + (Math.random() - 0.5) * 5,
+                z: Math.sin(t * 0.8) * 20 + (Math.random() - 0.5) * 5
+            },
+            temperature: 28.5 + Math.sin(t * 0.1) * 2,
+            roll: Math.sin(t * 0.6) * 45,
+            pitch: Math.cos(t * 0.4) * 30
+        };
+        
+        // Panggil langsung updateCharts — BYPASS isReading guard
+        // Data tetap masuk ke localDataBuffer untuk bisa disimpan nanti
+        updateCharts(fakeData);
+    }, 100); // 10 Hz
+}
+
+function stopClientSimulation() {
+    if (simulationClientInterval) {
+        clearInterval(simulationClientInterval);
+        simulationClientInterval = null;
+    }
+    stopSimulationAutoSave();
+    console.log('🎮 Client simulation stopped');
+}
+
+// ============ AUTO-SAVE SIMULATION DATA TO DB ============
+function startSimulationAutoSave() {
+    if (simulationAutoSaveInterval) return;
+    
+    // Flush existing buffer first
+    flushSimulationBuffer();
+    
+    simulationAutoSaveInterval = setInterval(() => {
+        flushSimulationBuffer();
+    }, 1000); // setiap 1 detik
+}
+
+function stopSimulationAutoSave() {
+    if (simulationAutoSaveInterval) {
+        // Flush remaining data before stopping
+        flushSimulationBuffer();
+        clearInterval(simulationAutoSaveInterval);
+        simulationAutoSaveInterval = null;
+        console.log('💾 Simulation auto-save stopped');
+    }
+}
+
+async function flushSimulationBuffer() {
+    if (localDataBuffer.length === 0) return;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return; // butuh koneksi server
+    
+    // Ambil & kosongkan buffer atomically
+    const buffer = localDataBuffer.splice(0, localDataBuffer.length);
+    if (buffer.length === 0) return;
+    
+    try {
+        const dataToSend = buffer.map(item => ({
+            device_id: "SIMULATOR_CLIENT",
+            timestamp: item.timestamp,
+            data_count: item.timestamp % 1000000,
+            session: currentSession || 1,
+            accel: {
+                x: item.accel.x,
+                y: item.accel.y,
+                z: item.accel.z
+            },
+            gyro: {
+                x: item.gyro.x,
+                y: item.gyro.y,
+                z: item.gyro.z
+            },
+            temperature: item.temperature,
+            roll: item.roll,
+            pitch: item.pitch
+        }));
+        
+        const response = await fetch(`${API_BASE}/api/data-batch`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ data: dataToSend, session: currentSession || 1 })
+        });
+        
+        if (!response.ok) {
+            console.warn('⚠️ Auto-save flush failed:', response.status);
+            // Kembalikan data ke buffer jika gagal
+            localDataBuffer.unshift(...buffer);
+            return;
+        }
+        
+        const result = await response.json();
+        console.log(`💾 Auto-saved ${result.count} data points to DB (session #${currentSession})`);
+    } catch (error) {
+        console.warn('⚠️ Auto-save error:', error.message);
+        // Kembalikan data ke buffer jika gagal (network error dll)
+        localDataBuffer.unshift(...buffer);
     }
 }
 
 // ============ KONTROL: HAPUS GRAFIK ============
 function clearCharts() {
-    // Reset data
+    // Stop simulation & reading if running
+    if (isSimulating) {
+        stopClientSimulation();  // juga stop auto-save
+        stopSimulationAutoSave();
+        isSimulating = false;
+        // Reset button UI
+        const btn = document.getElementById('simulateBtn');
+        const btnText = document.getElementById('simulateBtnText');
+        if (btn) {
+            btn.classList.remove('bg-red-500', 'hover:bg-red-600');
+            btn.classList.add('bg-amber-500', 'hover:bg-amber-600');
+        }
+        if (btnText) btnText.textContent = 'Simulasi';
+    }
+    if (isReading) {
+        isReading = false;
+    }
+    
+    // Reset data but keep session number
     dataPoints = [];
+    localDataBuffer = []; // Clear the buffer
     dataCount = 0;
-    localDataBuffer = []; // Kosongkan buffer penyimpanan
     const dataCountEl = document.getElementById('dataCount');
     if (dataCountEl) {
         dataCountEl.innerHTML = `<i class="fas fa-database text-xs"></i> <span>Data: 0</span>`;
@@ -677,6 +984,14 @@ function clearCharts() {
     ['temp','roll','pitch'].forEach(id => {
         resetValue(id, '0.0', 'text-textSecondary dark:text-textSecondaryDark');
     });
+    
+    // Update button states
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    if (startBtn) startBtn.disabled = false;
+    if (stopBtn) stopBtn.disabled = true;
+    
+    console.log(`🔄 Charts cleared, session preserved: ${currentSession}`);
 }
 
 // ============ KONTROL: EXPORT CSV ============
@@ -783,7 +1098,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Fetch latest session from database
     fetchLatestSession();
     
-    // Connect WebSocket
+    // Connect to backend WebSocket (relay dari ESP)
     connectWebSocket();
     
     // Event listeners untuk tombol kontrol
@@ -792,6 +1107,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const clearBtn = document.getElementById('clearBtn');
     const exportBtn = document.getElementById('exportBtn');
     const saveToDBBtn = document.getElementById('saveToDBBtn');
+    const simulateBtn = document.getElementById('simulateBtn');
     
     if (startBtn) startBtn.addEventListener('click', startReading);
     if (stopBtn) stopBtn.addEventListener('click', stopReading);
@@ -800,6 +1116,9 @@ document.addEventListener('DOMContentLoaded', function() {
     // Add after existing event listeners
     if (saveToDBBtn) {
         saveToDBBtn.addEventListener('click', saveDataToSQLite);
+    }
+    if (simulateBtn) {
+        simulateBtn.addEventListener('click', toggleSimulation);
     }
     
     // [OPTIONAL] Add Load History button listener if you enable the feature above

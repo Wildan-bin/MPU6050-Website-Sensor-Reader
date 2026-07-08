@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="card">
+  <h2>Pencarian Device</h2>
+  <p><b>Pasien:</b> {{ patient.nama_lengkap }} | <b>No RM:</b> {{ patient.no_rm }}</p>
+  <p class="muted">PC ini mendengarkan beacon device pada UDP port {{ discovery_port }}. IP PC yang akan dikirim ke NodeMCU: <b>{{ pc_ip }}</b>.</p>
+  <div id="deviceInfo" class="muted">Mencari device...</div>
+  <table style="margin-top:12px">
+    <thead><tr><th>Device</th><th>IP</th><th>Mode</th><th>Status</th><th>Aksi</th></tr></thead>
+    <tbody id="deviceRows"></tbody>
+  </table>
+</div>
+<div class="card">
+  <h3>Catatan Mode Config</h3>
+  <p>Jika device berada pada mode <b>Config</b>, sambungkan PC ke WiFi AP device, biasanya bernama <b>IMU-CONFIG-xxxx</b> dengan password <b>12345678</b>, lalu buka <b>http://192.168.4.1/config</b>. Setelah SSID dan password WiFi disimpan, device restart dan masuk mode <b>Siap</b>.</p>
+</div>
+<script>
+const patientId = {{ patient.id }};
+async function loadDevices(){
+  const res = await fetch('/api/devices');
+  const devices = await res.json();
+  const tbody = document.getElementById('deviceRows');
+  tbody.innerHTML = '';
+  document.getElementById('deviceInfo').textContent = devices.length ? `${devices.length} device terdeteksi.` : 'Belum ada device terdeteksi. Pastikan firewall mengizinkan UDP dan device menyala.';
+  devices.forEach(d => {
+    const tr = document.createElement('tr');
+    const badgeClass = d.mode === 'Siap' ? 'badge ok' : 'badge config';
+    let action = '';
+    if(d.mode === 'Siap'){
+      action = `<form method="post" action="/connect_device">
+        <input type="hidden" name="patient_id" value="${patientId}">
+        <input type="hidden" name="device_uid" value="${d.device_uid}">
+        <input type="hidden" name="ip" value="${d.ip}">
+        <input type="hidden" name="mode" value="${d.mode}">
+        <button type="submit">Hubungkan</button>
+      </form>`;
+    } else {
+      action = `<a class="btn secondary" target="_blank" href="http://${d.ip}/config">Buka Config</a>`;
+    }
+    tr.innerHTML = `<td><b>${d.name}</b><br><span class="muted">${d.device_uid}</span></td><td>${d.ip}</td><td><span class="${badgeClass}">${d.mode}</span></td><td>${d.streaming ? 'Streaming' : 'Idle'}<br><span class="muted">${d.last_seen}</span></td><td>${action}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+loadDevices(); setInterval(loadDevices, 2000);
+</script>
+{% endblock %}

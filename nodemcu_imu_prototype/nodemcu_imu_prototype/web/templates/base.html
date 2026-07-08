@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title or 'IMU Patient Motion' }}</title>
+  <style>
+    :root{--bg:#f5f7fb;--card:#fff;--text:#1c2430;--muted:#667085;--border:#d9e0ea;--primary:#0b5ed7;--danger:#b42318;--ok:#027a48}
+    body{font-family:Arial,Helvetica,sans-serif;margin:0;background:var(--bg);color:var(--text)}
+    header{background:#102a43;color:white;padding:14px 22px;display:flex;justify-content:space-between;align-items:center}
+    header a{color:white;text-decoration:none;margin-left:12px}
+    main{max-width:1080px;margin:24px auto;padding:0 16px}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;margin:14px 0;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+    label{display:block;font-weight:600;margin-top:12px}
+    input,select,button{padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;box-sizing:border-box}
+    input,select{width:100%}
+    button,.btn{background:var(--primary);color:white;border:0;cursor:pointer;text-decoration:none;display:inline-block;padding:10px 14px;border-radius:8px}
+    button.secondary,.btn.secondary{background:#475467}
+    button.danger,.btn.danger{background:var(--danger)}
+    table{border-collapse:collapse;width:100%;background:white}
+    th,td{border-bottom:1px solid var(--border);padding:10px;text-align:left;vertical-align:top}
+    .muted{color:var(--muted)}
+    .error{background:#fee4e2;color:#912018;padding:10px;border-radius:8px}
+    .success{background:#dcfae6;color:#05603a;padding:10px;border-radius:8px}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+    .badge{display:inline-block;border-radius:999px;padding:4px 10px;font-size:13px;background:#e6f4ff;color:#0958d9}
+    .badge.config{background:#fff7e6;color:#ad6800}.badge.ok{background:#dcfae6;color:#027a48}
+    .suggestion{border:1px solid var(--border);border-radius:8px;background:white;margin-top:6px;max-height:180px;overflow:auto}
+    .suggestion div{padding:8px;cursor:pointer;border-bottom:1px solid var(--border)}
+    .suggestion div:hover{background:#eef4ff}
+    canvas{width:100%;height:340px;border:1px solid var(--border);border-radius:12px;background:white}
+    @media(max-width:720px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<header>
+  <div><b>IMU Patient Motion Logger</b></div>
+  <nav>
+    {% if session.get('operator_id') %}
+      <span>{{ session.get('operator_name') }}</span>
+      <a href="{{ url_for('patient_form') }}">Pasien</a>
+      <a href="{{ url_for('session_list') }}">Riwayat</a>
+      <a href="{{ url_for('logout') }}">Keluar</a>
+    {% endif %}
+  </nav>
+</header>
+<main>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="{{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

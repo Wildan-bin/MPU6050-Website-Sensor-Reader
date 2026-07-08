@@ -1,0 +1,96 @@
+[Sensor IMU MPU6050]
+        │ I2C
+        ▼
+[NodeMCU ESP8266]
+        │
+        ├── Mode Config
+        │     └── NodeMCU menjadi WiFi AP
+        │         SSID: IMU-CONFIG-xxxx
+        │         Web config: 192.168.4.1/config
+        │
+        └── Mode Siap
+              └── Terhubung ke WiFi yang sama dengan PC
+                    │
+                    ├── UDP Beacon Discovery
+                    │     NodeMCU → PC
+                    │     mode: Config / Siap
+                    │
+                    ├── HTTP Control
+                    │     PC → NodeMCU
+                    │     /start
+                    │     /stop
+                    │
+                    └── UDP Data Stream JSON tiap 10 ms
+                          NodeMCU → PC
+                          ax, ay, az, gx, gy, gz, suhu
+
+[PC Operator]
+        │
+        ├── Web Flask
+        │     Login operator
+        │     Input pasien
+        │     Checklist prosedur
+        │     Pencarian device
+        │     Start / stop perekaman
+        │     Grafik realtime
+        │
+        └── SQLite Database
+              operators
+              patients
+              devices
+              sessions
+              imu_samples
+
+
+Fitur yang sudah ada:
+
+1. Login operator.
+2. Entri pasien berdasarkan No. RM.
+3. Auto-suggest pasien lama berdasarkan No. RM/nama.
+4. Umur otomatis dari tanggal lahir.
+5. Checklist pemasangan device dan sensor.
+6. Pencarian device NodeMCU.
+7. Deteksi mode device: Config atau Siap.
+8. Start/stop perekaman.
+9. NodeMCU mengirim JSON tiap 10 ms via UDP.
+10. Data masuk ke SQLite.
+11. Grafik realtime ax, ay, az.
+12. Riwayat sesi perekaman.
+
+*Catatan Mode Config*
+
+Tombol RST tunggal pada NodeMCU pada dasarnya hanya restart dan tidak bisa dibaca sebagai tombol input biasa. Pada prototipe ini saya buatkan dua cara masuk mode Config:
+
+Tekan RST dua kali dalam 3 detik, atau
+Tahan tombol FLASH saat menekan RST.
+
+Mode Config akan membuat AP:
+
+SSID     : IMU-CONFIG-xxxx
+Password : 12345678
+Alamat   : http://192.168.4.1/config
+
+Jika memakai web murni, PC/browser tidak bisa otomatis memindah koneksi WiFi ke AP NodeMCU tanpa bantuan aplikasi desktop/izin OS. Jadi untuk mode Config, operator perlu menyambungkan PC ke WiFi AP NodeMCU terlebih dahulu.
+
+*Cara Menjalankan Web*
+
+Di folder web:
+
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python app.py --init-db
+python app.py
+
+Akun demo
+Username : operator
+Password : operator123
+
+Buka dari browser:
+
+http://IP-PC:5000
+
+Jika PC dibuka dari localhost, NodeMCU tidak bisa mengirim data ke 127.0.0.1. Gunakan IP LAN PC, misalnya:
+
+set PC_IP=192.168.1.10
+python app.py

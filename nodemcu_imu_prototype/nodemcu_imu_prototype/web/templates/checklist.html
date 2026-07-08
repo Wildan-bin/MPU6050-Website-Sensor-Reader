@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="card">
+  <h2>Prosedur Persiapan Device dan Sensor</h2>
+  <p><b>Pasien:</b> {{ patient.nama_lengkap }} | <b>No RM:</b> {{ patient.no_rm }} | <b>Umur:</b> {{ patient.tgl_lahir|age }} tahun</p>
+  <form id="checkForm" action="{{ url_for('devices') }}" method="get">
+    <input type="hidden" name="patient_id" value="{{ patient.id }}">
+    <label><input type="checkbox" class="ck"> Device NodeMCU sudah dinyalakan.</label>
+    <label><input type="checkbox" class="ck"> Sensor IMU sudah terpasang kuat pada dada/thorax pasien.</label>
+    <label><input type="checkbox" class="ck"> Orientasi sensor sudah dicatat: X kanan-kiri, Y superior-inferior, Z anterior-posterior.</label>
+    <label><input type="checkbox" class="ck"> PC operator berada pada jaringan WiFi yang sama dengan device.</label>
+    <label><input type="checkbox" class="ck"> Area pemasangan aman dan tidak mengganggu prosedur penyinaran.</label>
+    <div style="margin-top:18px">
+      <button id="searchBtn" type="submit" disabled>Mencari Device</button>
+    </div>
+  </form>
+</div>
+<script>
+const checks = document.querySelectorAll('.ck');
+const btn = document.getElementById('searchBtn');
+checks.forEach(c => c.addEventListener('change', () => {
+  btn.disabled = !Array.from(checks).every(x => x.checked);
+}));
+</script>
+{% endblock %}

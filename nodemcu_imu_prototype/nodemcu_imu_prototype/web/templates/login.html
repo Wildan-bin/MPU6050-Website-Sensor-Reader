@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="card" style="max-width:440px;margin:50px auto">
+  <h2>Login Operator</h2>
+  <form method="post">
+    <label>Nama user</label>
+    <input name="username" autocomplete="username" required>
+    <label>Password</label>
+    <input type="password" name="password" autocomplete="current-password" required>
+    <div style="margin-top:16px"><button type="submit">Masuk</button></div>
+  </form>
+  <p class="muted">Demo: operator / operator123. Ganti password sebelum dipakai sungguhan.</p>
+</div>
+{% endblock %}

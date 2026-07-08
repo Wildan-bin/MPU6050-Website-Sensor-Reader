@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="card">
+  <h2>Riwayat Sesi</h2>
+  <table>
+    <thead><tr><th>ID</th><th>Pasien</th><th>Device</th><th>Status</th><th>Mulai</th><th>Selesai</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.id }}</td>
+        <td>{{ r.no_rm }}<br><b>{{ r.nama_lengkap }}</b></td>
+        <td>{{ r.device_uid }}</td>
+        <td>{{ r.status }}</td>
+        <td>{{ r.start_time }}</td>
+        <td>{{ r.end_time or '-' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

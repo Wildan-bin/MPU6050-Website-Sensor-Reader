@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="card">
+  <h2>Pendataan Gerak Pasien</h2>
+  <div class="grid">
+    <div>
+      <p><b>Pasien:</b> {{ patient.nama_lengkap }}</p>
+      <p><b>No RM:</b> {{ patient.no_rm }} | <b>Umur:</b> {{ patient.tgl_lahir|age }} tahun</p>
+    </div>
+    <div>
+      <p><b>Device:</b> {{ device_uid }}</p>
+      <p><b>IP Device:</b> {{ device_ip }} | <b>IP PC:</b> <input id="pcIp" value="{{ pc_ip }}" style="width:160px"> | <b>UDP:</b> {{ data_port }}</p>
+    </div>
+  </div>
+  <button id="startBtn">Mulai</button>
+  <button id="stopBtn" class="danger" disabled>Stop</button>
+  <span id="status" class="muted">Belum mulai.</span>
+</div>
+<div class="card">
+  <h3>Grafik Realtime IMU</h3>
+  <p class="muted">Grafik menampilkan akselerasi ax, ay, az dalam satuan g. Data gyro tetap disimpan di database.</p>
+  <canvas id="chart" width="980" height="340"></canvas>
+  <p id="sampleInfo" class="muted">0 sampel</p>
+</div>
+<script>
+const patientId = {{ patient.id }};
+const deviceUid = {{ device_uid|tojson }};
+const deviceIp = {{ device_ip|tojson }};
+let sessionId = null;
+let afterId = 0;
+let samples = [];
+let polling = null;
+const startBtn = document.getElementById('startBtn');
+const stopBtn = document.getElementById('stopBtn');
+const statusEl = document.getElementById('status');
+const infoEl = document.getElementById('sampleInfo');
+const canvas = document.getElementById('chart');
+const ctx = canvas.getContext('2d');
+
+function drawChart(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle = '#d0d5dd';
+  ctx.beginPath();
+  for(let i=0;i<=4;i++){
+    const y = 20 + i*(canvas.height-40)/4;
+    ctx.moveTo(40,y); ctx.lineTo(canvas.width-10,y);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#475467'; ctx.font = '12px Arial';
+  ctx.fillText('+2g', 5, 24); ctx.fillText('0', 20, canvas.height/2); ctx.fillText('-2g', 5, canvas.height-22);
+  if(samples.length < 2) return;
+  const maxN = 300;
+  const data = samples.slice(-maxN);
+  const keys = ['ax','ay','az'];
+  const colors = ['#0b5ed7','#12b76a','#f79009'];
+  keys.forEach((key, idx) => {
+    ctx.strokeStyle = colors[idx]; ctx.lineWidth = 2; ctx.beginPath();
+    data.forEach((s, i) => {
+      const x = 40 + i*(canvas.width-55)/(maxN-1);
+      const v = Math.max(-2, Math.min(2, Number(s[key] || 0)));
+      const y = canvas.height/2 - (v/2)*(canvas.height/2 - 25);
+      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+  });
+  ctx.fillStyle = '#0b5ed7'; ctx.fillText('ax', canvas.width-80, 20);
+  ctx.fillStyle = '#12b76a'; ctx.fillText('ay', canvas.width-55, 20);
+  ctx.fillStyle = '#f79009'; ctx.fillText('az', canvas.width-30, 20);
+}
+
+async function pollSamples(){
+  if(!sessionId) return;
+  const res = await fetch(`/api/sessions/${sessionId}/samples?after=${afterId}&limit=500`);
+  const rows = await res.json();
+  if(rows.length){
+    afterId = rows[rows.length-1].id;
+    samples = samples.concat(rows).slice(-1000);
+    drawChart();
+  }
+  infoEl.textContent = `${samples.length} sampel ditampilkan | last id: ${afterId}`;
+}
+
+startBtn.onclick = async () => {
+  startBtn.disabled = true; statusEl.textContent = 'Mengirim perintah start ke device...';
+  const fd = new FormData();
+  fd.append('patient_id', patientId);
+  fd.append('device_uid', deviceUid);
+  fd.append('device_ip', deviceIp);
+  fd.append('pc_ip', document.getElementById('pcIp').value.trim());
+  const res = await fetch('/api/start_session', {method:'POST', body:fd});
+  const out = await res.json();
+  if(!out.ok){
+    statusEl.textContent = out.error || 'Gagal mulai.';
+    startBtn.disabled = false;
+    return;
+  }
+  sessionId = out.session_id;
+  statusEl.textContent = `Running. Session ID ${sessionId}`;
+  stopBtn.disabled = false;
+  polling = setInterval(pollSamples, 200);
+};
+
+stopBtn.onclick = async () => {
+  stopBtn.disabled = true;
+  const fd = new FormData();
+  fd.append('session_id', sessionId);
+  fd.append('device_ip', deviceIp);
+  await fetch('/api/stop_session', {method:'POST', body:fd});
+  statusEl.textContent = `Selesai. Session ID ${sessionId}`;
+  clearInterval(polling);
+};
+
+drawChart();
+</script>
+{% endblock %}

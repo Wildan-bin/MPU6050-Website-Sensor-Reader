@@ -459,6 +459,12 @@
           <i class="fas fa-download text-xs"></i> Export CSV
         </button>
         <button
+          id="simulateBtn"
+          class="btn px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-medium flex items-center gap-2"
+        >
+          <i class="fas fa-flask text-xs"></i> <span id="simulateBtnText">Simulasi</span>
+        </button>
+        <button
           id="saveToDBBtn"
           class="btn px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium flex items-center gap-2"
         >
@@ -747,6 +753,67 @@
     </div>
     </main>
 
+    <!-- ===== MODAL START SESSION (Serial Bridge) ===== -->
+    <div id="startSessionModal" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm hidden">
+      <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-lg mx-4 p-6">
+        <div class="flex items-center gap-3 mb-6">
+          <div class="w-10 h-10 rounded-xl bg-primary/10 dark:bg-primaryDark/10 flex items-center justify-center text-primary dark:text-primaryDark">
+            <i class="fas fa-play"></i>
+          </div>
+          <div>
+            <h3 class="text-lg font-semibold text-text dark:text-textDark">Mulai Session Baru</h3>
+            <p class="text-sm text-textSecondary dark:text-textSecondaryDark">Isi data pasien sebelum memulai</p>
+          </div>
+        </div>
+        
+        <form id="startSessionForm" class="space-y-4">
+          <div>
+            <label class="block text-sm font-medium text-text dark:text-textDark mb-1">Nama Session *</label>
+            <input id="startSessionName" class="w-full px-3 py-2 rounded-lg border border-border dark:border-borderDark bg-surface dark:bg-surfaceDark text-text dark:text-textDark text-sm focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none" required>
+          </div>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-medium text-textSecondary dark:text-textSecondaryDark mb-1">No. RM</label>
+              <input id="startNomorRM" class="w-full px-3 py-2 rounded-lg border border-border dark:border-borderDark bg-surface dark:bg-surfaceDark text-text dark:text-textDark text-sm focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none">
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-textSecondary dark:text-textSecondaryDark mb-1">Nama Pasien</label>
+              <input id="startNamaPasien" class="w-full px-3 py-2 rounded-lg border border-border dark:border-borderDark bg-surface dark:bg-surfaceDark text-text dark:text-textDark text-sm focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none">
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-medium text-textSecondary dark:text-textSecondaryDark mb-1">Tempat Lahir</label>
+              <input id="startTempatLahir" class="w-full px-3 py-2 rounded-lg border border-border dark:border-borderDark bg-surface dark:bg-surfaceDark text-text dark:text-textDark text-sm focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none">
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-textSecondary dark:text-textSecondaryDark mb-1">Tanggal Lahir</label>
+              <input id="startTanggalLahir" type="date" class="w-full px-3 py-2 rounded-lg border border-border dark:border-borderDark bg-surface dark:bg-surfaceDark text-text dark:text-textDark text-sm focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none">
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-medium text-textSecondary dark:text-textSecondaryDark mb-1">Tinggi (cm)</label>
+              <input id="startTinggiBadan" type="number" step="0.1" class="w-full px-3 py-2 rounded-lg border border-border dark:border-borderDark bg-surface dark:bg-surfaceDark text-text dark:text-textDark text-sm focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none">
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-textSecondary dark:text-textSecondaryDark mb-1">Berat (kg)</label>
+              <input id="startBeratBadan" type="number" step="0.1" class="w-full px-3 py-2 rounded-lg border border-border dark:border-borderDark bg-surface dark:bg-surfaceDark text-text dark:text-textDark text-sm focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none">
+            </div>
+          </div>
+        </form>
+        
+        <div class="flex justify-end gap-3 mt-6 pt-4 border-t border-border dark:border-borderDark">
+          <button onclick="closeStartSessionModal()" class="px-4 py-2 text-sm font-medium text-textSecondary dark:text-textSecondaryDark hover:text-text dark:hover:text-textDark transition-colors">
+            Batal
+          </button>
+          <button id="confirmStartBtn" onclick="confirmStartSession()" class="px-5 py-2 bg-primary hover:bg-blue-700 dark:bg-primaryDark dark:hover:bg-blue-600 text-white rounded-lg text-sm font-medium flex items-center gap-2 transition-colors">
+            <i class="fas fa-play text-xs"></i> Mulai
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- ===== SESSION NAME MODAL ===== -->
     <div id="sessionModal" class="fixed inset-0 z-[100] flex items-center justify-center p-4 hidden">
       <div class="fixed inset-0 bg-black/50 backdrop-blur-sm" onclick="closeSessionModal()"></div>
@@ -829,5 +896,6 @@
     </style>
 
     <script src="script.js"></script>
+
   </body>
 </html>

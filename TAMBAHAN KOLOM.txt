@@ -1,0 +1,14 @@
+TAMBAHAN KOLOM
+==============
+
+nomor RM
+nama pasien
+TTL
+tinggi badan
+berat badan
+
+======================================
+
+Ganti sekma simpan ke DB tiap 1 detik
+OTA
+Fitur Login
